@@ -1,22 +1,32 @@
-app = "savor"
-primary_region = "jnb"
+# fly.toml app configuration file generated for savor on 2026-12-20T20:03:42Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'savor'
+primary_region = 'lhr'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
-  PORT = "8080"
-  DB_PATH = "/data/restaurant_shop.db"
-  UPLOAD_DIR = "/data/uploads/fabrics"
+  DB_PATH = '/data/restaurant_shop.db'
+  PORT = '8080'
+  UPLOAD_DIR = '/data/uploads/fabrics'
+
+[[mounts]]
+  source = 'spoon_data'
+  destination = '/data'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
-  processes = ["app"]
+  processes = ['app']
 
-[[mounts]]
-  source = "spoon_data"
-  destination = "/data"
+[[vm]]
+  memory = '1gb'
+  cpu_kind = 'shared'
+  cpus = 1
