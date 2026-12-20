@@ -83,8 +83,16 @@
         <input
             type="text"
             name="search"
+            value="{{.Search}}"
             placeholder="Search our menu..."
             style="padding:12px;width:280px;border-radius:8px;border:1px solid #ccc;">
+
+        <select name="category" style="padding:12px;border-radius:8px;border:1px solid #ccc;">
+            <option value="">All Categories</option>
+            {{range .Categories}}
+                <option value="{{.}}" {{if eq . $.SelectedCategory}}selected{{end}}>{{.}}</option>
+            {{end}}
+        </select>
 
         <button
             type="submit"

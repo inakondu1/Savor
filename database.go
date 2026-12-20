@@ -68,9 +68,9 @@ func initDatabase() {
 	// This is NOT a new order.
 	//
 	// Example:
-	// Previous Balance:  ₦6,000
-	// Amount Paid:       ₦5,000
-	// Balance Remaining: ₦1,000
+	// Previous Balance:  ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦6,000
+	// Amount Paid:       ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦5,000
+	// Balance Remaining: ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦1,000
 	//
 	// The remaining balance is what can be carried forward.
 
@@ -128,6 +128,29 @@ func initDatabase() {
 
 	if err != nil {
 		log.Fatal("Could not create products table:", err)
+	}
+
+	// Safely add category support to existing products.
+	var categoryColumnCount int
+
+	err = db.QueryRow(`
+                SELECT COUNT(*)
+                FROM pragma_table_info('products')
+                WHERE name = 'category'
+        `).Scan(&categoryColumnCount)
+
+	if err != nil {
+		log.Fatal("Could not check product category column:", err)
+	}
+
+	if categoryColumnCount == 0 {
+		_, err = db.Exec(`
+                        ALTER TABLE products
+                        ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized'
+                `)
+		if err != nil {
+			log.Fatal("Could not add product category column:", err)
+		}
 	}
 
 	// Check if products already exist

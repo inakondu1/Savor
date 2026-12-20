@@ -123,11 +123,15 @@ func renderTemplate(w http.ResponseWriter, filename string, data interface{}) {
 		return
 	}
 
-	err = tmpl.Execute(w, data)
+	var buffer bytes.Buffer
+	err = tmpl.Execute(&buffer, data)
 	if err != nil {
 		http.Error(w, "Page error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	w.WriteHeader(http.StatusOK)
+	_, _ = buffer.WriteTo(w)
 }
 
 // =========================
@@ -164,12 +168,13 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		LoggedIn     bool
 		CustomerName string
 		Products     []Product
+		Feedback     []Feedback
 	}
 
 	data := HomePage{}
 
 	rows, err := db.Query(`
-                SELECT id, name, description, price, quantity, image
+                SELECT id, name, description, price, quantity, image, category
                 FROM products
                 ORDER BY id DESC
                 LIMIT 4
@@ -190,6 +195,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 			&product.Price,
 			&product.Quantity,
 			&product.Image,
+			&product.Category,
 		)
 		if err != nil {
 			http.Error(w, "Could not load menu: "+err.Error(), http.StatusInternalServerError)
@@ -216,6 +222,40 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	feedbackRows, feedbackErr := db.Query(`
+                SELECT id, customer_id, customer_name, rating, comment, status, created_at
+                FROM feedback
+                WHERE status = 'APPROVED'
+                ORDER BY id DESC
+                LIMIT 6
+        `)
+	if feedbackErr != nil {
+		http.Error(w, "Could not load customer reviews: "+feedbackErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer feedbackRows.Close()
+
+	for feedbackRows.Next() {
+		var review Feedback
+		if feedbackErr := feedbackRows.Scan(
+			&review.ID,
+			&review.CustomerID,
+			&review.CustomerName,
+			&review.Rating,
+			&review.Comment,
+			&review.Status,
+			&review.CreatedAt,
+		); feedbackErr != nil {
+			http.Error(w, "Could not read customer reviews: "+feedbackErr.Error(), http.StatusInternalServerError)
+			return
+		}
+		data.Feedback = append(data.Feedback, review)
+	}
+
+	if feedbackErr := feedbackRows.Err(); feedbackErr != nil {
+		http.Error(w, "Could not finish loading customer reviews: "+feedbackErr.Error(), http.StatusInternalServerError)
+		return
+	}
 	renderTemplate(w, "templates/home.html", data)
 }
 
@@ -225,15 +265,17 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 
 func shopHandler(w http.ResponseWriter, r *http.Request) {
 	search := strings.TrimSpace(r.URL.Query().Get("search"))
+	category := strings.TrimSpace(r.URL.Query().Get("category"))
 
 	rows, err := db.Query(`
-                SELECT id, name, description, price, quantity, image
+                SELECT id, name, description, price, quantity, image, category
                 FROM products
-                WHERE name LIKE ? OR description LIKE ?
+                WHERE (? = '' OR category = ?)
+                AND (name LIKE ? OR description LIKE ?)
                 ORDER BY CASE WHEN name LIKE ? THEN 0 WHEN description LIKE ? THEN 1 ELSE 2 END, id DESC
-        `, "%"+search+"%", "%"+search+"%", "%"+search+"%", "%"+search+"%")
+        `, category, category, "%"+search+"%", "%"+search+"%", "%"+search+"%", "%"+search+"%")
 	if err != nil {
-		http.Error(w, "Could not load fabrics: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Could not load menu: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -242,7 +284,6 @@ func shopHandler(w http.ResponseWriter, r *http.Request) {
 
 	for rows.Next() {
 		var product Product
-
 		err := rows.Scan(
 			&product.ID,
 			&product.Name,
@@ -250,46 +291,56 @@ func shopHandler(w http.ResponseWriter, r *http.Request) {
 			&product.Price,
 			&product.Quantity,
 			&product.Image,
+			&product.Category,
 		)
-
 		if err != nil {
-			http.Error(w, "Could not read fabrics: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, "Could not read menu: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-
 		products = append(products, product)
-
 	}
 
 	if err := rows.Err(); err != nil {
-		http.Error(w, "Could not read fabrics: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Could not finish loading menu: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	type ShopPage struct {
-		Products     []Product
-		IsAdmin      bool
-		LoggedIn     bool
-		CustomerName string
+		Products         []Product
+		IsAdmin          bool
+		LoggedIn         bool
+		CustomerName     string
+		Categories       []string
+		SelectedCategory string
+		Search           string
 	}
+
 	_, isAdmin := getAdminSession(r)
 
 	data := ShopPage{
 		Products: products,
 		IsAdmin:  isAdmin,
+		Categories: []string{
+			"Nigerian Meals",
+			"Rice Dishes",
+			"Soups & Swallow",
+			"Grills & Proteins",
+			"Snacks & Small Chops",
+			"Drinks & Beverages",
+			"Specials",
+		},
+		SelectedCategory: category,
+		Search:           search,
 	}
 
 	customerID, ok := getCustomerSession(r)
-
 	if ok {
-
 		var customerName string
-
 		err := db.QueryRow(`
-				SELECT full_name
-				FROM customers
-				WHERE id = ?
-			`, customerID).Scan(&customerName)
+                        SELECT full_name
+                        FROM customers
+                        WHERE id = ?
+                `, customerID).Scan(&customerName)
 
 		if err == nil {
 			data.LoggedIn = true
@@ -316,7 +367,7 @@ func productHandler(w http.ResponseWriter, r *http.Request) {
 	var product Product
 
 	err = db.QueryRow(`
-                        SELECT id, name, description, price, quantity, image
+                        SELECT id, name, description, price, quantity, image, category
                         FROM products
                         WHERE id = ?
                 `, id).Scan(
@@ -326,6 +377,7 @@ func productHandler(w http.ResponseWriter, r *http.Request) {
 		&product.Price,
 		&product.Quantity,
 		&product.Image,
+		&product.Category,
 	)
 
 	if err == sql.ErrNoRows {
@@ -1047,7 +1099,7 @@ func checkoutHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(
 			w,
 			fmt.Sprintf(
-				"Payment cannot be greater than the total of ₦%.2f",
+				"Payment cannot be greater than the total of ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f",
 				total,
 			),
 			http.StatusBadRequest,
@@ -1726,7 +1778,7 @@ func adminPaymentReportsHandler(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	fmt.Fprintln(w, "<html><body>")
-	fmt.Fprintln(w, `<div style="text-align:right; margin:20px;"><a href="/admin" style="display:inline-block; padding:12px 20px; background:#b30000; color:white; text-decoration:none; border-radius:6px; font-weight:bold;">← BACK TO DASHBOARD</a></div>`)
+	fmt.Fprintln(w, `<div style="text-align:right; margin:20px;"><a href="/admin" style="display:inline-block; padding:12px 20px; background:#b30000; color:white; text-decoration:none; border-radius:6px; font-weight:bold;">ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â BACK TO DASHBOARD</a></div>`)
 	fmt.Fprintln(w, "<h1>Payment Reports</h1>")
 
 	for rows.Next() {
@@ -1768,11 +1820,11 @@ func adminPaymentReportsHandler(w http.ResponseWriter, r *http.Request) {
 
 		fmt.Fprintf(
 			w,
-			"<h2>🔔 Payment Report #%d</h2>"+
+			"<h2>ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚ÂÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Payment Report #%d</h2>"+
 				"<p><strong>Customer:</strong> %s</p>"+
 				"<p><strong>Phone:</strong> %s</p>"+
 				"<p><strong>Order:</strong> #%d</p>"+
-				"<p><strong>Amount:</strong> ₦%.2f</p>"+
+				"<p><strong>Amount:</strong> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f</p>"+
 				"<p><strong>Status:</strong> %s</p>"+
 				"<p><strong>Note:</strong> %s</p>"+
 				"<p><strong>Reported:</strong> %s</p>",
@@ -1794,7 +1846,7 @@ func adminPaymentReportsHandler(w http.ResponseWriter, r *http.Request) {
 					<input type="hidden" name="report_id" value="%d">
 					<button type="submit"
 						style="padding:12px 20px; background:#198754; color:white; border:none; border-radius:6px; cursor:pointer; font-weight:bold;">
-						✅ CONFIRM PAYMENT
+						ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ CONFIRM PAYMENT
 					</button>
 				</form>`,
 				id,
@@ -1804,7 +1856,7 @@ func adminPaymentReportsHandler(w http.ResponseWriter, r *http.Request) {
 
 			fmt.Fprintln(
 				w,
-				`<p style="color:green; font-weight:bold;">✅ PAYMENT CONFIRMED</p>`,
+				`<p style="color:green; font-weight:bold;">ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ PAYMENT CONFIRMED</p>`,
 			)
 		}
 	}
@@ -1982,7 +2034,7 @@ func adminConfirmPaymentHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(
 			w,
 			fmt.Sprintf(
-				"Payment report is greater than the outstanding balance of ₦%.2f",
+				"Payment report is greater than the outstanding balance of ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f",
 				previousBalance,
 			),
 			http.StatusBadRequest,
@@ -2235,7 +2287,7 @@ func adminHandler(w http.ResponseWriter, r *http.Request) {
 	// =========================================================
 
 	rows, err := db.Query(`
-		SELECT id, name, description, price, quantity, image
+		SELECT id, name, description, price, quantity, image, category
 		FROM products
 		ORDER BY id DESC
 	`)
@@ -2264,6 +2316,7 @@ func adminHandler(w http.ResponseWriter, r *http.Request) {
 			&product.Price,
 			&product.Quantity,
 			&product.Image,
+			&product.Category,
 		)
 
 		if err != nil {
@@ -2587,9 +2640,10 @@ func addFabricHandler(w http.ResponseWriter, r *http.Request) {
 	var existingPrice float64
 	var existingQuantity int
 	var existingImage string
+	var existingCategory string
 
 	err = db.QueryRow(`
-                SELECT id, name, description, price, quantity, image
+                SELECT id, name, description, price, quantity, image, category
                 FROM products
                 WHERE LOWER(name) = LOWER(?)
                 LIMIT 1
@@ -2602,6 +2656,7 @@ func addFabricHandler(w http.ResponseWriter, r *http.Request) {
 		&existingPrice,
 		&existingQuantity,
 		&existingImage,
+		&existingCategory,
 	)
 
 	if err == nil {
@@ -2795,7 +2850,7 @@ func editFabricHandler(w http.ResponseWriter, r *http.Request) {
 		var product Product
 
 		err := db.QueryRow(`
-			SELECT id, name, description, price, quantity, image
+			SELECT id, name, description, price, quantity, image, category
 			FROM products
 			WHERE id = ?
 		`, id).Scan(
@@ -2805,6 +2860,7 @@ func editFabricHandler(w http.ResponseWriter, r *http.Request) {
 			&product.Price,
 			&product.Quantity,
 			&product.Image,
+			&product.Category,
 		)
 
 		if err != nil {
@@ -3754,7 +3810,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 			w,
 			r,
 			"/register?message="+url.QueryEscape(
-				"We couldn't find an account with that phone number. No worries — you can create your account here.",
+				"We couldn't find an account with that phone number. No worries ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â you can create your account here.",
 			),
 			http.StatusSeeOther,
 		)
@@ -3974,7 +4030,7 @@ func outstandingPaymentHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(
 			w,
 			fmt.Sprintf(
-				"Payment is greater than your outstanding balance of ₦%.2f",
+				"Payment is greater than your outstanding balance of ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f",
 				previousBalance,
 			),
 			http.StatusBadRequest,
@@ -4847,9 +4903,9 @@ func checkPaymentTransactionsHandler(w http.ResponseWriter, r *http.Request) {
 				"<p><strong>Order:</strong> #%d</p>"+
 				"<p><strong>Customer:</strong> %d</p>"+
 				"<p><strong>Payment Type:</strong> %s</p>"+
-				"<p><strong>Previous Outstanding:</strong> ₦%.2f</p>"+
-				"<p><strong>Amount Paid:</strong> ₦%.2f</p>"+
-				"<p><strong>Outstanding Remaining:</strong> ₦%.2f</p>"+
+				"<p><strong>Previous Outstanding:</strong> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f</p>"+
+				"<p><strong>Amount Paid:</strong> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f</p>"+
+				"<p><strong>Outstanding Remaining:</strong> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦%.2f</p>"+
 				"<p><strong>Status:</strong> %s</p>"+
 				"<p><strong>Date:</strong> %s</p>",
 			id,
@@ -4888,7 +4944,7 @@ func clearTestHistory() {
 		log.Fatal("Could not reset active orders:", err)
 	}
 
-	log.Println("✅ Order history cleared successfully.")
+	log.Println("ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ Order history cleared successfully.")
 }
 
 func getPort() string {
@@ -4973,8 +5029,8 @@ func main() {
 	http.HandleFunc("/admin/edit-fabric", editFabricHandler)
 	http.HandleFunc("/admin/delete-fabric", deleteFabricHandler)
 	log.Println("======================================")
-	log.Println("🔥 The Comfort Spoon")
-	log.Println("🚀 Server running on http://localhost:8080")
+	log.Println("ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚ÂÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¥ The Comfort Spoon")
+	log.Println("ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ Server running on http://localhost:8080")
 	log.Println("======================================")
 
 	err := http.ListenAndServe(":"+getPort(), nil)
@@ -5060,7 +5116,7 @@ func adminFabricRequestsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		message := fmt.Sprintf("Hello %s 👋\n\nThe Comfort Spoon UPDATE\n\nThe fabric you requested — %s — is now available.\n\nYou can now visit The Comfort Spoon to place your order.\n\nThank you for choosing The Comfort Spoon.", f.CustomerName, f.Description)
+		message := fmt.Sprintf("Hello %s ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¹Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¹\n\nThe Comfort Spoon UPDATE\n\nThe fabric you requested ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â %s ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â is now available.\n\nYou can now visit The Comfort Spoon to place your order.\n\nThank you for choosing The Comfort Spoon.", f.CustomerName, f.Description)
 		f.WhatsAppURL = "https://wa.me/" + whatsappNumber(f.Phone) + "?text=" + url.QueryEscape(message)
 
 		requests = append(requests, f)

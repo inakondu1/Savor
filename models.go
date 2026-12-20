@@ -7,6 +7,7 @@ type Product struct {
 	Price       float64
 	Quantity    int
 	Image       string
+	Category    string
 }
 
 // =========================
