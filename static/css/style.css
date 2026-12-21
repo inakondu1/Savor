@@ -1412,3 +1412,111 @@ footer {
 
 }
 
+
+
+/* =========================
+   SAVOR SHOP EXPERIENCE
+========================= */
+
+.shop-header {
+    background: linear-gradient(135deg, #3E160C, #785D32);
+}
+
+.shop-category-nav {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 25px 15px 5px;
+    background: #E8D9C4;
+}
+
+.shop-category-nav a {
+    display: inline-block;
+    padding: 12px 25px;
+    border: 1px solid #785D32;
+    border-radius: 30px;
+    color: #3E160C;
+    background: #E8D9C4;
+    text-decoration: none;
+    font-weight: bold;
+    transition: all 0.2s ease;
+}
+
+.shop-category-nav a:hover {
+    background: #3E160C;
+    color: #E8D9C4;
+}
+
+.products {
+    align-items: stretch;
+    gap: 30px;
+    margin-top: 35px;
+}
+
+.product-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-radius: 16px;
+}
+
+.product-card img,
+.product-card .no-image {
+    height: 250px;
+    width: 100%;
+    object-fit: cover;
+}
+
+.product-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.product-info h2 {
+    font-size: 20px;
+}
+
+.product-info .order-button {
+    margin-top: auto;
+}
+
+.stock-count {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.order-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+@media (max-width: 1100px) {
+    .products {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 900px) {
+    .products {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .products {
+        grid-template-columns: 1fr;
+        width: 92%;
+    }
+
+    .shop-category-nav a {
+        padding: 10px 18px;
+    }
+
+    .product-card img,
+    .product-card .no-image {
+        height: 230px;
+    }
+}
