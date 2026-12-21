@@ -68,9 +68,9 @@ func initDatabase() {
 	// This is NOT a new order.
 	//
 	// Example:
-	// Previous Balance:  ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦6,000
-	// Amount Paid:       ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦5,000
-	// Balance Remaining: ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¦1,000
+	// Previous Balance:  ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¦6,000
+	// Amount Paid:       ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¦5,000
+	// Balance Remaining: ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¦1,000
 	//
 	// The remaining balance is what can be carried forward.
 
@@ -411,6 +411,25 @@ func createAdminTable() {
 
 	log.Println("Admin table ready")
 
+	// CUSTOMER MEMORIES
+	_, err = db.Exec(`
+    CREATE TABLE IF NOT EXISTS memories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'Personal',
+        memory_date DATE,
+        image_path TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id)
+    )
+`)
+	if err != nil {
+		log.Fatal("Could not create memories table:", err)
+	}
+	log.Println("Customer memories table ready")
 	// Create the first admin account only when none exists.
 	var adminCount int
 

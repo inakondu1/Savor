@@ -8,7 +8,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>THE COMFORT SPOON | Edit Product</title>
+    <title>SAVOR | Edit Product</title>
 
     <link rel="stylesheet"
           href="/static/css/style.css">
@@ -20,7 +20,7 @@
 <header class="navbar">
 
     <div class="logo">
-        <span>THE COMFORT SPOON</span>
+        <span>SAVOR</span>
     </div>
 
     <nav>
@@ -34,7 +34,7 @@
 
 <section class="shop-header">
 
-    <p>THE COMFORT SPOON</p>
+    <p>SAVOR</p>
 
     <h1>EDIT PRODUCT</h1>
 
@@ -82,7 +82,28 @@
         >
 
 
-        <label for="price">
+        <label for="description">
+            Product Description
+        </label>
+
+        <textarea
+            id="description"
+            name="description"
+            rows="4"
+        >{{.Description}}</textarea>
+
+
+        <label for="category">
+            Product Category
+        </label>
+
+        <select id="category" name="category" required>
+            <option value="Food" {{if eq .Category "Food"}}selected{{end}}>Food</option>
+            <option value="Drinks" {{if eq .Category "Drinks"}}selected{{end}}>Drinks</option>
+            <option value="Snacks" {{if eq .Category "Snacks"}}selected{{end}}>Snacks</option>
+        </select>
+
+<label for="price">
             Price (₦)
         </label>
 
@@ -98,7 +119,7 @@
 
 
         <label for="quantity">
-            Plates Left
+            Available Quantity
         </label>
 
         <input
@@ -166,7 +187,7 @@
 <footer>
 
     <div class="footer-logo">
-        THE COMFORT SPOON
+        SAVOR
     </div>
 
     <p>

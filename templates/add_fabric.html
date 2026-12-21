@@ -1,21 +1,17 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>THE COMFORT SPOON | Add Product</title>
-
+    <title>SAVOR | Add Product</title>
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 
 <body>
 
 <header class="navbar">
-
     <div class="logo">
-        <span>THE COMFORT SPOON</span>
+        <span>SAVOR</span>
     </div>
 
     <nav>
@@ -23,30 +19,18 @@
         <a href="/shop">SHOP</a>
         <a href="/admin">ADMIN</a>
     </nav>
-
 </header>
 
-
 <main class="add-fabric-page">
-
     <div class="add-fabric-card">
 
         <a href="/admin" class="back-button">
-            ← BACK TO ADMIN DASHBOARD
+            ← Back to Admin
         </a>
 
-        <div class="form-heading">
+        <h1>ADD NEW PRODUCT</h1>
 
-            <span class="form-icon">🍽️</span>
-
-            <h1>ADD NEW PRODUCT</h1>
-
-            <p>
-                Add a new product to your THE COMFORT SPOON collection.
-            </p>
-
-        </div>
-
+        <p>Add a food, drink or snack to your Savor collection.</p>
 
         <form
             action="/admin/add-fabric"
@@ -56,69 +40,69 @@
         >
 
             <div class="form-group">
-
-                <label for="name">
-                    Product Name
-                </label>
-
+                <label for="name">Product Name</label>
                 <input
                     type="text"
                     id="name"
                     name="name"
-                    placeholder="e.g. Royal Ankara"
+                    placeholder="e.g. Jollof Rice"
                     required
                 >
-
             </div>
-<div class="form-row">
+
+            <div class="form-group">
+                <label for="description">Product Description</label>
+                <textarea
+                    id="description"
+                    name="description"
+                    placeholder="Describe the product..."
+                    rows="4"
+                ></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="category">Product Category</label>
+                <select id="category" name="category" required>
+                    <option value="">Select a category</option>
+                    <option value="Food">Food</option>
+                    <option value="Drinks">Drinks</option>
+                    <option value="Snacks">Snacks</option>
+                </select>
+            </div>
+
+            <div class="form-row">
 
                 <div class="form-group">
-
-                    <label for="price">
-                        Price (₦)
-                    </label>
-
+                    <label for="price">Price (₦)</label>
                     <input
                         type="number"
                         id="price"
                         name="price"
-                        placeholder="25000"
+                        placeholder="2500"
                         min="0"
                         step="0.01"
                         required
                     >
-
                 </div>
 
-
                 <div class="form-group">
-
-                    <label for="quantity">
-                        Plates Left
-                    </label>
-
+                    <label for="quantity">Available Quantity</label>
                     <input
                         type="number"
                         id="quantity"
                         name="quantity"
-                        placeholder="5"
+                        placeholder="10"
                         min="0"
                         required
                     >
-
                 </div>
 
             </div>
 
-
             <div class="form-group">
-
-                <label for="image">
-                    Product Image
-                </label>
+                <label for="image">Product Image</label>
 
                 <div class="image-upload">
-
                     <input
                         type="file"
                         id="image"
@@ -127,26 +111,14 @@
                     >
 
                     <div class="upload-text">
-
                         <span>📷</span>
-
-                        <strong>
-                            Choose a product image
-                        </strong>
-
-                        <small>
-                            JPG, PNG or WEBP
-                        </small>
-
+                        <strong>Choose a product image</strong>
+                        <small>JPG, PNG or WEBP</small>
                     </div>
-
                 </div>
-
             </div>
 
-
             <div class="image-preview" id="preview-container">
-
                 <img
                     id="preview"
                     src=""
@@ -156,56 +128,33 @@
                 <p id="preview-text">
                     Image preview will appear here
                 </p>
-
             </div>
 
-
             <div class="form-actions">
-
-                <a
-                    href="/admin"
-                    class="cancel-button"
-                >
+                <a href="/admin" class="cancel-button">
                     CANCEL
                 </a>
 
-                <button
-                    type="submit"
-                    class="save-button"
-                >
+                <button type="submit" class="save-button">
                     SAVE PRODUCT
                 </button>
-
             </div>
 
         </form>
-
     </div>
-
 </main>
 
-
 <footer>
-
-    <div class="footer-logo">
-        THE COMFORT SPOON
-    </div>
-
-    <p>
-        Delicious Food • Great Service • Memorable Experiences
-    </p>
-
+    <div class="footer-logo">SAVOR</div>
+    <p>Delicious Food • Great Service • Memorable Experiences</p>
 </footer>
 
-
 <script>
-
 const imageInput = document.getElementById("image");
 const preview = document.getElementById("preview");
 const previewText = document.getElementById("preview-text");
 
 imageInput.addEventListener("change", function () {
-
     const file = this.files[0];
 
     if (!file) {
@@ -217,20 +166,14 @@ imageInput.addEventListener("change", function () {
     const reader = new FileReader();
 
     reader.onload = function (event) {
-
         preview.src = event.target.result;
-
         preview.style.display = "block";
-
         previewText.style.display = "none";
     };
 
     reader.readAsDataURL(file);
-
 });
-
 </script>
 
 </body>
-
 </html>
